@@ -1,13 +1,59 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloud TV</title>
-<style>body{background:#0b0b10;color:#e8e8ee;font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;line-height:1.6}a{color:#ff6b60}</style>
+<style>
+body{background:#0b0b10;color:#e8e8ee;font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;line-height:1.6}
+a{color:#ff6b60}
+.btn{display:inline-block;background:#e50914;color:#fff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:18px;font-weight:600}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;background:#16161d;border:1px solid #333;border-radius:10px;padding:16px;margin:14px 0;word-break:break-all;user-select:all;-webkit-user-select:all;cursor:text}
+.dim{color:#9a9aa5;font-size:14px}
+.err{color:#ff8a80}
+</style>
 </head><body>
 <h1>Cloud TV</h1>
+<div id="home">
 <p>Cloud TV is a private Android app (phone and Android TV) that lets its owner browse their own
 Telegram channel and cloud storage (Google Drive, Dropbox) like a media library, and stream video
-and audio directly to the TV.</p>
-<p>The app is read-only: it never uploads, changes, shares or deletes anything in your accounts.
-Files only ever leave your accounts onto your own device, and only when you ask.</p>
-<p><a href="privacy.html">Privacy policy</a> &middot; <a href="terms.html">Terms of service</a></p>
+and audio directly to the TV. Read-only: it never uploads, changes, shares or deletes anything.</p>
+<h2>Connect Google Drive</h2>
+<p>Step 1: press the button and sign in with the Google account you want to add.<br>
+Step 2: Google sends you back here with a code. Type that code into Cloud TV on your device.</p>
+<p><a class="btn" id="go" href="#">Connect Google Drive</a></p>
+<p class="dim"><a href="privacy.html">Privacy policy</a> &middot; <a href="terms.html">Terms of service</a></p>
+</div>
+<div id="havecode" style="display:none">
+<h2>Your code</h2>
+<p>Type this whole code into Cloud TV on your device, exactly as shown:</p>
+<div class="code" id="code"></div>
+<p class="dim">The code works once and expires quickly. If the app rejects it, press Back here and connect again.</p>
+</div>
+<div id="haveerr" style="display:none">
+<h2>Something went wrong</h2>
+<p class="err" id="err"></p>
+<p><a href="./">Try again</a></p>
+</div>
+<script>
+var CID = "965481748810-6l477loqbmdronim410krd29vjgtpss1.apps.googleusercontent.com";
+var REDIR = "https://dr-hossamarafa.github.io/cloudtv-pair/";
+var q = new URLSearchParams(location.search);
+var code = q.get("code"), err = q.get("error");
+if (code) {
+  document.getElementById("home").style.display = "none";
+  document.getElementById("havecode").style.display = "";
+  document.getElementById("code").textContent = code;
+  history.replaceState(null, "", REDIR);
+} else if (err) {
+  document.getElementById("home").style.display = "none";
+  document.getElementById("haveerr").style.display = "";
+  document.getElementById("err").textContent = "Google said: " + err;
+} else {
+  var u = "https://accounts.google.com/o/oauth2/v2/auth" +
+    "?client_id=" + encodeURIComponent(CID) +
+    "&redirect_uri=" + encodeURIComponent(REDIR) +
+    "&response_type=code" +
+    "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/drive.readonly") +
+    "&access_type=offline&prompt=consent";
+  document.getElementById("go").href = u;
+}
+</script>
 </body></html>
