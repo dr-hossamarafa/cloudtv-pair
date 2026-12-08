@@ -8,6 +8,7 @@ a{color:#ff6b60}
 .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;background:#16161d;border:1px solid #333;border-radius:10px;padding:16px;margin:14px 0;word-break:break-all;user-select:all;-webkit-user-select:all;cursor:text}
 .dim{color:#9a9aa5;font-size:14px}
 .err{color:#ff8a80}
+h2{margin-top:28px}
 </style>
 </head><body>
 <h1>Cloud TV</h1>
@@ -19,41 +20,85 @@ and audio directly to the TV. Read-only: it never uploads, changes, shares or de
 <p>Step 1: press the button and sign in with the Google account you want to add.<br>
 Step 2: Google sends you back here with a code. Type that code into Cloud TV on your device.</p>
 <p><a class="btn" id="go" href="#">Connect Google Drive</a></p>
+<h2>Connect Dropbox</h2>
+<p>Step 1: press the button and approve Cloud TV on Dropbox.<br>
+Step 2: Dropbox sends you back here and this page shows a token. Type that token into Cloud TV on your device.</p>
+<p><a class="btn" id="godbx" href="#">Connect Dropbox</a></p>
 <p class="dim"><a href="privacy.html">Privacy policy</a> &middot; <a href="terms.html">Terms of service</a></p>
 </div>
 <div id="havecode" style="display:none">
-<h2>Your code</h2>
-<p>Type this whole code into Cloud TV on your device, exactly as shown:</p>
+<h2 id="codetitle">Your code</h2>
+<p id="codehint">Type this whole code into Cloud TV on your device, exactly as shown:</p>
 <div class="code" id="code"></div>
-<p class="dim">The code works once and expires quickly. If the app rejects it, press Back here and connect again.</p>
+<p class="dim" id="codenote">The code works once and expires quickly. If the app rejects it, press Back here and connect again.</p>
 </div>
+<div id="busy" style="display:none"><p>Talking to Dropbox...</p></div>
 <div id="haveerr" style="display:none">
 <h2>Something went wrong</h2>
 <p class="err" id="err"></p>
 <p><a href="./">Try again</a></p>
 </div>
 <script>
-var CID = "965481748810-6l477loqbmdronim410krd29vjgtpss1.apps.googleusercontent.com";
+var GOOGLE_CID = "965481748810-6l477loqbmdronim410krd29vjgtpss1.apps.googleusercontent.com";
+var DBX_KEY = "PENDING";
 var REDIR = "https://dr-hossamarafa.github.io/cloudtv-pair/";
+function show(id){ document.getElementById(id).style.display=""; }
+function hide(id){ document.getElementById(id).style.display="none"; }
+function fail(m){ hide("home"); hide("busy"); show("haveerr"); document.getElementById("err").textContent = m; }
+function b64url(bytes){ var s=""; for(var i=0;i<bytes.length;i++) s+=String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
 var q = new URLSearchParams(location.search);
-var code = q.get("code"), err = q.get("error");
-if (code) {
-  document.getElementById("home").style.display = "none";
-  document.getElementById("havecode").style.display = "";
+var code = q.get("code"), err = q.get("error"), state = q.get("state");
+if (err) {
+  fail((q.get("error_description") || err) + "");
+} else if (code && state === "dbx") {
+  hide("home"); show("busy");
+  var verifier = sessionStorage.getItem("dbx_cv");
+  if (!verifier) { fail("Missing sign-in session. Press Try again and approve Dropbox again."); }
+  else {
+    var body = "grant_type=authorization_code&code=" + encodeURIComponent(code) +
+      "&redirect_uri=" + encodeURIComponent(REDIR) +
+      "&code_verifier=" + encodeURIComponent(verifier) +
+      "&client_id=" + encodeURIComponent(DBX_KEY);
+    fetch("https://api.dropboxapi.com/oauth2/token", { method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body })
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(res){
+        hide("busy");
+        if (!res.ok || !res.j.refresh_token) { fail("Dropbox refused the exchange: " + (res.j.error_description || res.j.error || "unknown")); return; }
+        show("havecode");
+        document.getElementById("codetitle").textContent = "Your Dropbox token";
+        document.getElementById("code").textContent = res.j.refresh_token;
+        document.getElementById("codenote").textContent = "This token stays valid until you revoke it. Type it carefully; it is long.";
+        history.replaceState(null, "", REDIR);
+      })
+      .catch(function(e){ fail("Could not reach Dropbox: " + e); });
+  }
+} else if (code) {
+  hide("home");
+  show("havecode");
   document.getElementById("code").textContent = code;
   history.replaceState(null, "", REDIR);
-} else if (err) {
-  document.getElementById("home").style.display = "none";
-  document.getElementById("haveerr").style.display = "";
-  document.getElementById("err").textContent = "Google said: " + err;
 } else {
-  var u = "https://accounts.google.com/o/oauth2/v2/auth" +
-    "?client_id=" + encodeURIComponent(CID) +
+  var g = "https://accounts.google.com/o/oauth2/v2/auth" +
+    "?client_id=" + encodeURIComponent(GOOGLE_CID) +
     "&redirect_uri=" + encodeURIComponent(REDIR) +
-    "&response_type=code" +
+    "&response_type=code&state=gg" +
     "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/drive.readonly") +
     "&access_type=offline&prompt=consent";
-  document.getElementById("go").href = u;
+  document.getElementById("go").href = g;
+  var cv = new Uint8Array(32); crypto.getRandomValues(cv);
+  var verifier = b64url(cv);
+  sessionStorage.setItem("dbx_cv", verifier);
+  crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function(h){
+    var challenge = b64url(new Uint8Array(h));
+    var d = "https://www.dropbox.com/oauth2/authorize" +
+      "?client_id=" + encodeURIComponent(DBX_KEY) +
+      "&response_type=code&state=dbx" +
+      "&redirect_uri=" + encodeURIComponent(REDIR) +
+      "&code_challenge=" + encodeURIComponent(challenge) +
+      "&code_challenge_method=S256&token_access_type=offline";
+    document.getElementById("godbx").href = d;
+  });
 }
 </script>
 </body></html>
